@@ -4,6 +4,26 @@
 
 数据来自运行时的 `keymap.active()`（当前 leader 前缀可达的下一个键）与 `keymap.pending()`（当前已按下的前缀）。默认**只在按下 leader、等待后续键时**显示；按一下切换键即可切换为**常驻**（有可达命令就显示）。
 
+## 安装
+
+直接从 GitHub 安装（本插件通过 Git 分发，未发布到 npm）：
+
+```bash
+opencode plugin add github:mcxinyu/opencode-leader-hint
+```
+
+或在 `~/.config/opencode/cli.json` 的 `plugins` 里加入 Git 规格：
+
+```jsonc
+{
+  "plugins": ["github:mcxinyu/opencode-leader-hint"]
+}
+```
+
+> opencode 会把整仓克隆到本地缓存，读取**仓库根目录的 `package.json`** 的 `exports["./tui"]`（指向 `src/tui.tsx`）；首次加载会用 npm 安装依赖（`@opencode/plugin` 等），需能访问 npm 源。
+
+安装后重启 `opencode` 即生效。
+
 ## 与内置 which-key 的区别
 
 | | 内置 which-key | 本插件 leader-hint |
@@ -24,13 +44,13 @@
 
 ## 配置
 
-在 `~/.config/opencode/cli.json` 的 `plugins` 中注册（`package` 用**你本机的绝对路径**，或用 `file://` 前缀；下面为占位示例）：
+在 `~/.config/opencode/cli.json` 的 `plugins` 中注册（`package` 用 GitHub 规格；也可用本机绝对路径，下面为示例）：
 
 ```jsonc title="cli.json"
 {
   "plugins": [
     {
-      "package": "/absolute/path/to/plugins/leader-hint",
+      "package": "github:mcxinyu/opencode-leader-hint",
       "options": {
         "slot": "session.composer.top",
         "locale": "both",
@@ -44,6 +64,10 @@
   ]
 }
 ```
+
+> ⚠️ **Leader 超时需重启会话才生效（opencode 2.5.0）**：在 `cli.json` 里修改 `leader.timeout`（组合键等待时长）后，**必须完全重启会话 / 重开 `opencode` 才会生效**，`opencode reload` 无效（leader 的超时值在会话启动时固定）。本插件自身的 `options`（`slot`/`locale`/`toggleBind` 等）同样建议重启 opencode 后生效。
+>
+> 📌 上述为 **opencode 2.5.0** 的实测行为；若后续官方版本修复了该问题，此提醒可能不再适用。
 
 ### 选项
 
@@ -94,7 +118,6 @@
 ## 开发
 
 ```bash
-cd plugins/leader-hint
 bun test                     # 逻辑单测 + 无头渲染测试
 npx tsc -p tsconfig.json     # 类型检查（需能解析 @opencode/plugin、@opentui/*、solid-js）
 ```

@@ -4,7 +4,6 @@
   "description": "Show leader (which-key) shortcut hints in an opencode TUI slot while a leader combo is in progress.",
   "type": "module",
   "exports": {
-    ".": "./src/tui.tsx",
     "./tui": "./src/tui.tsx"
   },
   "files": [
@@ -19,6 +18,18 @@
     "keybinds"
   ],
   "license": "MIT",
+  "author": "mcxinyu",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mcxinyu/opencode-leader-hint.git"
+  },
+  "homepage": "https://github.com/mcxinyu/opencode-leader-hint#readme",
+  "bugs": {
+    "url": "https://github.com/mcxinyu/opencode-leader-hint/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
     "@opencode/plugin": "^2.2.6"
   },
