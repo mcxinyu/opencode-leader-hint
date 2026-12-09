@@ -1,0 +1,30 @@
+{
+  "name": "opencode-leader-hint",
+  "version": "0.1.0",
+  "description": "Show leader (which-key) shortcut hints in an opencode TUI slot while a leader combo is in progress.",
+  "type": "module",
+  "exports": {
+    ".": "./src/tui.tsx",
+    "./tui": "./src/tui.tsx"
+  },
+  "files": [
+    "src"
+  ],
+  "keywords": [
+    "opencode",
+    "plugin",
+    "tui",
+    "which-key",
+    "leader",
+    "keybinds"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@opencode/plugin": "^2.2.6"
+  },
+  "peerDependencies": {
+    "@opentui/core": ">=0.8.1",
+    "@opentui/solid": ">=0.8.1",
+    "solid-js": ">=1.9.0"
+  }
+}
