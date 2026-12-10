@@ -6,21 +6,29 @@
 
 ## 安装
 
-直接从 GitHub 安装（本插件通过 Git 分发，未发布到 npm）：
+从 npm 安装（推荐）：
+
+```bash
+opencode plugin add opencode-leader-hint
+```
+
+或在 `~/.config/opencode/cli.json` 的 `plugins` 里加入包名（可带版本）：
+
+```jsonc
+{
+  "plugins": ["opencode-leader-hint"]
+}
+```
+
+<sub>npm 包：<https://www.npmjs.com/package/opencode-leader-hint></sub>
+
+备选：直接从 GitHub 安装（不走 npm registry）：
 
 ```bash
 opencode plugin add github:mcxinyu/opencode-leader-hint
 ```
 
-或在 `~/.config/opencode/cli.json` 的 `plugins` 里加入 Git 规格：
-
-```jsonc
-{
-  "plugins": ["github:mcxinyu/opencode-leader-hint"]
-}
-```
-
-> opencode 会把整仓克隆到本地缓存，读取**仓库根目录的 `package.json`** 的 `exports["./tui"]`（指向 `src/tui.tsx`）；首次加载会用 npm 安装依赖（`@opencode/plugin` 等），需能访问 npm 源。
+opencode 会把整仓克隆到本地缓存，读取**仓库根目录的 `package.json`** 的 `exports["./tui"]`（指向 `src/tui.tsx`）；首次加载会用 npm 安装依赖（`@opencode/plugin` 等）。
 
 安装后重启 `opencode` 即生效。
 
@@ -44,13 +52,13 @@ opencode plugin add github:mcxinyu/opencode-leader-hint
 
 ## 配置
 
-在 `~/.config/opencode/cli.json` 的 `plugins` 中注册（`package` 用 GitHub 规格；也可用本机绝对路径，下面为示例）：
+在 `~/.config/opencode/cli.json` 的 `plugins` 中注册（`package` 用 npm 包名；也可用 `github:` 规格或本机绝对路径）：
 
 ```jsonc title="cli.json"
 {
   "plugins": [
     {
-      "package": "github:mcxinyu/opencode-leader-hint",
+      "package": "opencode-leader-hint",
       "options": {
         "slot": "session.composer.top",
         "locale": "both",

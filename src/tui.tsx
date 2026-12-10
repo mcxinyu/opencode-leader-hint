@@ -2,8 +2,8 @@
 import { RGBA, TextAttributes } from "@opentui/core"
 import { Plugin, usePlugin } from "@opencode/plugin/tui"
 import type { Context } from "@opencode/plugin/tui/context"
-import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js"
-import { buildHintData, buildLeaderTable, filterLeaderEntries, groupEntries, isVisible, parseOptions, type Options, type SlotPath } from "./logic.ts"
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js"
+import { buildHintData, buildLeaderTable, filterLeaderEntries, groupEntries, isVisible, parseOptions, type KeyEntry, type Options, type SlotPath } from "./logic.ts"
 import { cycleLocale, localeLabel, type Locale } from "./localize.ts"
 import { ensureAnnotatedConfig, updatePluginOptions } from "./annotate.ts"
 
@@ -43,7 +43,7 @@ function themeColor(ctx: Context, name: string, fallback: string): Color {
 // Panel component
 // -------------------------------------------------------------------
 
-function LeaderHint(props: { ctx: Context; options: Options; onlyWhenLeader: boolean; locale: Locale }) {
+function LeaderHint(props: { ctx: Context; options: Options; onlyWhenLeader: boolean; locale: Locale; tableEntries: () => KeyEntry[] }) {
   const look = createMemo(() => {
     // ctx.theme already resolves semantic tokens for the active light/dark mode;
     // we only pick a matching fallback palette for any missing token.
@@ -60,37 +60,57 @@ function LeaderHint(props: { ctx: Context; options: Options; onlyWhenLeader: boo
 
   const showEnglish = createMemo(() => props.locale === "both")
 
-  // Data source depends on the mode:
-  //   - onlyWhenLeader = true  (live):  next reachable keys while a leader prefix is held.
-  //   - onlyWhenLeader = false (persistent): leader-only cheat sheet (filters out
-  //     non-leader shortcuts like ctrl+p / escape). Falls back to filtering the
-  //     live entries if the command table is unavailable.
-  const data = createMemo(() => buildHintData(props.ctx.keymap, props.locale))
-  const tableEntries = createMemo(() => buildLeaderTable(props.ctx.keymap, props.locale))
-  const allEntries = createMemo(() => {
-    if (props.onlyWhenLeader) return data().entries
-    const table = tableEntries()
-    return table.length > 0 ? table : filterLeaderEntries(data().entries)
-  })
-  const entries = createMemo(() => allEntries().slice(0, props.options.maxItems))
-  const groups = createMemo(() => groupEntries(entries()))
-  const visible = createMemo(() => {
-    if (props.onlyWhenLeader) return isVisible(data(), { onlyWhenLeader: true }) && entries().length > 0
-    return entries().length > 0
-  })
-  const descLines = createMemo(() => (props.options.showDescription ? entries().filter((e) => e.description).length : 0))
-  const scrollHeight = createMemo(() =>
-    Math.min(entries().length + groups().length + descLines(), props.options.maxItems),
+  // ONE snapshot memo returning the SAME reference while visible content is
+  // unchanged, so the <For>/<Show> tree is not rebuilt on every keymap tick
+  // (which would flood the host with DOM effects). Live mode reads the cheap
+  // active()/pending(); persistent mode reads the precomputed table only.
+  const snap = createMemo(
+    () => {
+      const maxItems = props.options.maxItems
+      const showDesc = props.options.showDescription
+      if (props.onlyWhenLeader) {
+        const data = buildHintData(props.ctx.keymap, props.locale)
+        const entries = data.entries.slice(0, maxItems)
+        const groups = groupEntries(entries)
+        const visible = isVisible(data, { onlyWhenLeader: true }) && entries.length > 0
+        const signature = JSON.stringify([
+          "live",
+          data.pending,
+          showDesc,
+          entries.map((e) => [e.key, e.label, e.english, e.continues, showDesc ? e.description : ""]),
+          groups.map((g) => [g.label, g.english]),
+        ])
+        return { signature, visible, entries, groups, pending: data.pending, total: data.entries.length }
+      }
+      // persistent: read the precomputed table (does NOT track keymap signals)
+      const all = props.tableEntries()
+      const entries = all.slice(0, maxItems)
+      const groups = groupEntries(entries)
+      const signature = JSON.stringify([
+        "table",
+        showDesc,
+        entries.map((e) => [e.key, e.label, e.english, e.continues, showDesc ? e.description : ""]),
+        groups.map((g) => [g.label, g.english]),
+      ])
+      return { signature, visible: entries.length > 0, entries, groups, pending: "", total: all.length }
+    },
+    undefined,
+    { equals: (a, b) => a.signature === b.signature },
   )
-  const headerLabel = createMemo(() => data().pending || "<leader>")
-  const countText = createMemo(() =>
-    props.locale === "en" ? `${allEntries().length} shortcuts` : `${allEntries().length} 个快捷键`,
-  )
-  const pinnedText = createMemo(() =>
-    props.locale === "en"
-      ? `always-on (${props.options.toggleBind} to close)`
-      : `常驻（${props.options.toggleBind} 关闭）`,
-  )
+
+  const groups = () => snap().groups
+  const visible = () => snap().visible
+  const total = () => snap().total
+  const headerLabel = () => snap().pending || "<leader>"
+  const scrollHeight = () => {
+    const e = snap().entries
+    const g = snap().groups
+    const desc = props.options.showDescription ? e.filter((x) => x.description).length : 0
+    return Math.min(e.length + g.length + desc, props.options.maxItems)
+  }
+  const countText = () => (props.locale === "en" ? `${total()} shortcuts` : `${total()} 个快捷键`)
+  const pinnedText = () =>
+    props.locale === "en" ? `always-on (${props.options.toggleBind} to close)` : `常驻（${props.options.toggleBind} 关闭）`
 
   return (
     <Show when={visible()}>
@@ -196,7 +216,24 @@ export default Plugin.define({
     const [onlyWhenLeader, setOnlyWhenLeader] = createSignal(options.onlyWhenLeader)
     const [locale, setLocale] = createSignal<Locale>(options.locale)
     const [primaryMounted, setPrimaryMounted] = createSignal(false)
+    // Leader cheat sheet is built off the reactive hot-path (see refreshTable):
+    // reading shortcuts() for every command on each keypress would exceed the
+    // host's watch limit and flood it. We build it once, then only on
+    // mount / locale change / entering persistent mode.
+    const [leaderTable, setLeaderTable] = createSignal<KeyEntry[]>([])
     const releases: Array<() => void> = []
+
+    const refreshTable = () => {
+      const loc = locale()
+      const table = untrack(() => buildLeaderTable(context.keymap, loc))
+      setLeaderTable(table)
+    }
+
+    // Build the table on mount and whenever the language changes (labels differ).
+    createEffect(() => {
+      locale()
+      refreshTable()
+    })
 
     // Register both keybinds: toggle onlyWhenLeader, and cycle display language.
     try {
@@ -211,9 +248,13 @@ export default Plugin.define({
             bind: options.toggleBind,
             palette: true,
             run: () => {
-              const next = !onlyWhenLeader()
-              setOnlyWhenLeader(next)
-              if (options.persistOptions) void updatePluginOptions("leader-hint", { onlyWhenLeader: next })
+              setOnlyWhenLeader((prev) => {
+                const next = !prev
+                // Refresh the cheat sheet when switching into persistent mode.
+                if (!next) refreshTable()
+                if (options.persistOptions) void updatePluginOptions("leader-hint", { onlyWhenLeader: next })
+                return next
+              })
             },
           },
           {
@@ -223,9 +264,11 @@ export default Plugin.define({
             bind: options.localeBind,
             palette: true,
             run: () => {
-              const next = cycleLocale(locale())
-              setLocale(next)
-              if (options.persistOptions) void updatePluginOptions("leader-hint", { locale: next })
+              setLocale((prev) => {
+                const next = cycleLocale(prev)
+                if (options.persistOptions) void updatePluginOptions("leader-hint", { locale: next })
+                return next
+              })
             },
           },
         ],
@@ -236,7 +279,13 @@ export default Plugin.define({
     }
 
     const renderPanel = () => (
-      <LeaderHint ctx={context} options={options} onlyWhenLeader={onlyWhenLeader()} locale={locale()} />
+      <LeaderHint
+        ctx={context}
+        options={options}
+        onlyWhenLeader={onlyWhenLeader()}
+        locale={locale()}
+        tableEntries={leaderTable}
+      />
     )
 
     if (options.slot === "prompt.footer") {

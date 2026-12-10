@@ -1,8 +1,8 @@
 /** @jsxImportSource @opentui/solid */
 import { describe, expect, test } from "bun:test"
 import { testRender } from "@opentui/solid"
-import { createSignal } from "solid-js"
-import { parseOptions } from "../src/logic.ts"
+import { createMemo, createSignal } from "solid-js"
+import { buildLeaderTable, parseOptions } from "../src/logic.ts"
 import { LeaderHint } from "../src/tui.tsx"
 
 type ActiveItem = { key: string; title?: string; description?: string; group?: string; continues: boolean }
@@ -37,10 +37,20 @@ async function render(optionsRaw: Record<string, any> = {}, onlyWhenLeaderOverri
   const fake = fakeContext()
   const options = parseOptions({ locale: "en", ...optionsRaw })
   const onlyWhenLeader = onlyWhenLeaderOverride ?? options.onlyWhenLeader
+  // Provider that mirrors setup(): the leader table is precomputed OUTSIDE the
+  // component (off the reactive hot path) and passed in as an accessor. In the
+  // test it's a memo so seeding commands/shortcuts before render recomputes it.
+  const table = createMemo(() => buildLeaderTable(fake.ctx.keymap, options.locale))
   const app = await testRender(
     () => (
       <box width={80} height={24}>
-        <LeaderHint ctx={fake.ctx} options={options} onlyWhenLeader={onlyWhenLeader} locale={options.locale} />
+        <LeaderHint
+          ctx={fake.ctx}
+          options={options}
+          onlyWhenLeader={onlyWhenLeader}
+          locale={options.locale}
+          tableEntries={table}
+        />
       </box>
     ),
     { width: 80, height: 24 },
@@ -126,27 +136,8 @@ describe("LeaderHint onlyWhenLeader = false (toggled to persistent)", () => {
       expect(frame).toContain("<leader>b")
       expect(frame).toContain("Toggle sidebar")
       expect(frame).toContain("always-on")
-      // non-leader shortcut filtered out
+      // non-leader shortcut filtered out of the table
       expect(frame).not.toContain("ctrl+p")
-      expect(frame).not.toContain("Commands")
-    } finally {
-      app.renderer.destroy()
-    }
-  })
-
-  test("still shows leader sub-keys while a prefix is held (falls back to live when table empty)", async () => {
-    const { app, setActive, setPending } = await render({ onlyWhenLeader: false })
-    try {
-      // no commands() -> table empty -> fallback to filtering live entries
-      setPending([{ key: "<leader>" }])
-      setActive([
-        { key: "<leader>n", title: "New session", group: "Session", continues: false },
-        { key: "ctrl+p", title: "Commands", group: "System", continues: false },
-      ])
-      await app.renderOnce()
-      const frame = app.captureCharFrame()
-      expect(frame).toContain("New session")
-      expect(frame).not.toContain("Commands")
     } finally {
       app.renderer.destroy()
     }
@@ -191,7 +182,6 @@ describe("LeaderHint locale rendering", () => {
       setActive([{ key: "<leader>b", title: "Hide sidebar", group: "Session", continues: false }])
       await app.renderOnce()
       const frame = app.captureCharFrame()
-      // Both languages present; header shows the 双语 label.
       expect(frame).toContain("隐藏侧边栏")
       expect(frame).toContain("Hide sidebar")
       expect(frame).toContain("双语")
