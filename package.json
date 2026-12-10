@@ -1,6 +1,6 @@
 {
   "name": "opencode-leader-hint",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Show leader (which-key) shortcut hints in an opencode TUI slot while a leader combo is in progress.",
   "type": "module",
   "exports": {
