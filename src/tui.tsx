@@ -202,14 +202,14 @@ const TOGGLE_ID = "leader-hint.toggle"
 const LOCALE_ID = "leader-hint.locale"
 
 export default Plugin.define({
-  id: "leader-hint",
+  id: "opencode-leader-hint",
   setup(context: Context) {
     const options = parseOptions(context.options)
 
     // Auto-annotate: if this plugin has no options in cli.json, write documented
     // defaults (with *Notes). Fire-and-forget, fully guarded — never blocks render.
     if (options.autoAnnotate) {
-      void ensureAnnotatedConfig("leader-hint")
+      void ensureAnnotatedConfig("opencode-leader-hint")
     }
 
     // Runtime state (initialized from options) that the keybinds flip.
@@ -252,7 +252,7 @@ export default Plugin.define({
                 const next = !prev
                 // Refresh the cheat sheet when switching into persistent mode.
                 if (!next) refreshTable()
-                if (options.persistOptions) void updatePluginOptions("leader-hint", { onlyWhenLeader: next })
+                if (options.persistOptions) void updatePluginOptions("opencode-leader-hint", { onlyWhenLeader: next })
                 return next
               })
             },
@@ -266,7 +266,7 @@ export default Plugin.define({
             run: () => {
               setLocale((prev) => {
                 const next = cycleLocale(prev)
-                if (options.persistOptions) void updatePluginOptions("leader-hint", { locale: next })
+                if (options.persistOptions) void updatePluginOptions("opencode-leader-hint", { locale: next })
                 return next
               })
             },
